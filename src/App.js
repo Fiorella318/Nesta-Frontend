@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Calendar, Users, MessageCircle, BookOpen,
   Trophy, Bell, X, MapPin, Clock, Bookmark, ExternalLink, ChevronRight,
@@ -107,7 +107,6 @@ const AGENDA = [
 ];
 
 // ── Speakers data ─────────────────────────────────────────────────────────────
-// photo: set to '/photos/filename.jpg' once images are in /public
 const SPEAKERS = [
   {
     id: 'mahsa',
@@ -201,8 +200,8 @@ const SPEAKERS = [
     photo: null,
     color: '#94aa82',
     topics: ['Responsible AI', 'AI ethics', 'Women in tech', 'Data governance', 'NLP'],
-    whyItMatters: 'A living proof that ethical AI and women\'s leadership belong in the same sentence.',
-    bio: 'Stefania is a recognized leader in inclusive communication and responsible AI, whose career began with the introduction of the first AI and automatic translation subject at an Italian university. After earning her master\'s and Ph.D. in Computer Science, she applied her expertise in NLP and AI across diverse industries, from education to video games.\n\nShe is a driving force behind implementing Data Governance frameworks and AI ethics principles in enterprise strategies, often guided by UNESCO recommendations. A passionate advocate for empowering women in tech, Stefania is an ambassador for Women Techmakers, Women in AI, and Women in Games, and serves as Executive Director for Women Techmakers Montréal — growing it from 150 to over 400 attendees with 30 volunteers and several community partners.\n\nHer commitment to ethical AI led to her appointment as AI Expert for UNESCO\'s Women4Ethical AI program and her election as Ethical AI Expert Without Borders. Today, she supports founders through Don\'t Tech Stress and co-organises AI Tinkerers Montreal.',
+    whyItMatters: "A living proof that ethical AI and women's leadership belong in the same sentence.",
+    bio: "Stefania is a recognized leader in inclusive communication and responsible AI, whose career began with the introduction of the first AI and automatic translation subject at an Italian university. After earning her master's and Ph.D. in Computer Science, she applied her expertise in NLP and AI across diverse industries, from education to video games.\n\nShe is a driving force behind implementing Data Governance frameworks and AI ethics principles in enterprise strategies, often guided by UNESCO recommendations. A passionate advocate for empowering women in tech, Stefania is an ambassador for Women Techmakers, Women in AI, and Women in Games, and serves as Executive Director for Women Techmakers Montréal — growing it from 150 to over 400 attendees with 30 volunteers and several community partners.\n\nHer commitment to ethical AI led to her appointment as AI Expert for UNESCO's Women4Ethical AI program and her election as Ethical AI Expert Without Borders. Today, she supports founders through Don't Tech Stress and co-organises AI Tinkerers Montreal.",
     session: 'Closing Keynote & Group Photo · May 30, 4:45–5:00 PM',
     sessionId: 7,
     linkedin: null,
@@ -220,21 +219,22 @@ const initials = (name) =>
 export default function App() {
   const [screen,          setScreen]          = useState('agenda');
   const [filter,          setFilter]          = useState('All');
-  const [bookmarks,       setBookmarks]       = useState(new Set());
   const [selected,        setSelected]        = useState(null);
   const [selectedSpeaker, setSelectedSpeaker] = useState(null);
   const [currentTime,     setCurrentTime]     = useState(new Date());
 
-  const toggleBookmark = (e, id) => {
-    e.stopPropagation();
-    setBookmarks(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
+  // ── Nesta chat state ─────────────────────────────────────────────────────
+  const [consentGiven, setConsentGiven] = useState(false);
+  const [chatMessages, setChatMessages] = useState([
+    {
+      id: 1,
+      from: 'nesta',
+      text: "Hi, I'm Nesta, your guide for Her Career Conference. I'm here to support your career journey — ask me anything!",
+    },
+  ]);
+  const [inputValue, setInputValue] = useState('');
 
-  React.useEffect(() => {
+  useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
@@ -282,33 +282,59 @@ export default function App() {
     return Array.from(map.entries());
   }, [filter, currentTime]);
 
+  // ── Nesta: hide app header when on consent screen for full-screen feel ──
+  const isNestaConsent = screen === 'nesta' && !consentGiven;
+
   return (
     <div style={{ minHeight: '100vh', background: '#f1e8e3', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
       <div style={{ maxWidth: 390, margin: '0 auto', background: B.cream, minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative' }}>
 
-        <AppHeader />
+        {/* Header hidden on consent screen */}
+        {!isNestaConsent && <AppHeader />}
 
-        <main style={{ flex: 1, overflowY: 'auto', paddingBottom: 90 }}>
+        <main style={{
+          flex: 1,
+          // Chat needs to control its own scroll internally
+          overflowY: screen === 'nesta' && consentGiven ? 'hidden' : 'auto',
+          paddingBottom: screen === 'nesta' ? 0 : 90,
+          display: 'flex',
+          flexDirection: 'column',
+        }}>
           {screen === 'agenda' && (
             <AgendaScreen
               grouped={grouped}
               filter={filter}
               setFilter={setFilter}
-              bookmarks={bookmarks}
-              toggleBookmark={toggleBookmark}
               onSelect={setSelected}
             />
           )}
+
           {screen === 'speakers' && (
             <SpeakersScreen speakers={SPEAKERS} onSelect={setSelectedSpeaker} />
           )}
-          {screen === 'nesta'     && <PlaceholderScreen icon={<MessageCircle size={32} color={B.nesta} />} label="Nesta AI" />}
-          {screen === 'resources' && <PlaceholderScreen icon={<BookOpen size={32} color={B.nesta} />}      label="Resources" />}
-          {screen === 'showcase'  && <PlaceholderScreen icon={<Trophy size={32} color={B.nesta} />}        label="Showcase" />}
+
+          {/* ── Nesta: consent or chat ── */}
+          {screen === 'nesta' && !consentGiven && (
+            <ConsentScreen
+              onAccept={() => setConsentGiven(true)}
+              onDecline={() => setScreen('agenda')}
+            />
+          )}
+          {screen === 'nesta' && consentGiven && (
+            <NestaScreen
+              messages={chatMessages}
+              setMessages={setChatMessages}
+              inputValue={inputValue}
+              setInputValue={setInputValue}
+            />
+          )}
+
+          {screen === 'resources' && <PlaceholderScreen icon={<BookOpen size={32} color={B.nesta} />} label="Resources" />}
+          {screen === 'showcase'  && <PlaceholderScreen icon={<Trophy   size={32} color={B.nesta} />} label="Showcase"  />}
         </main>
 
         {selected && (
-          <DetailSheet session={selected} bookmarks={bookmarks} toggleBookmark={toggleBookmark} onClose={() => setSelected(null)} />
+          <DetailSheet session={selected} onClose={() => setSelected(null)} />
         )}
 
         {selectedSpeaker && (
@@ -337,7 +363,6 @@ function AppHeader() {
           <div style={{ fontSize: 9, fontStyle: 'italic', color: B.muted, lineHeight: '1.3', marginTop: 1 }}>Her Future, Guided.</div>
         </div>
       </div>
-      <Bell size={19} color={B.mutedLight} />
     </header>
   );
 }
@@ -374,8 +399,235 @@ function NestaLogo({ size = 30 }) {
   );
 }
 
+// ── ConsentScreen ─────────────────────────────────────────────────────────────
+function ConsentScreen({ onAccept, onDecline }) {
+  return (
+    <div style={{
+      flex: 1,
+      display: 'flex', flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center',
+      padding: '32px 28px 100px',   // extra bottom padding clears the nav bar
+      boxSizing: 'border-box',
+      background: B.cream,
+    }}>
+      {/* Logo */}
+      <div style={{ marginBottom: 22 }}>
+        <NestaLogo size={64} />
+      </div>
+
+      {/* Title + subtitle */}
+      <h2 style={{ fontSize: 22, fontWeight: 700, color: B.charcoal, margin: '0 0 10px', textAlign: 'center' }}>
+        Before we chat
+      </h2>
+      <p style={{ fontSize: 12, color: B.muted, textAlign: 'center', lineHeight: 1.65, margin: '0 0 28px', maxWidth: 280 }}>
+        Nesta learns from conversations to improve programs for women like you.
+      </p>
+
+      {/* Privacy items */}
+      {[
+        { icon: '✓', iconColor: '#4a7a50', iconBg: '#edf5e8', text: 'Your questions help shape future programs — used to understand what women in tech care about', bold: 'Your questions help shape future programs' },
+        { icon: '✓', iconColor: '#4a7a50', iconBg: '#edf5e8', text: 'Everything is anonymised — your name, email and personal details are removed before anything is stored', bold: 'Everything is anonymised' },
+        { icon: '✕', iconColor: '#a03030', iconBg: '#fdf0ee', text: "No one will know it's you — no login, no tracking, and no way to identify you from your questions", bold: "No one will know it's you" },
+      ].map((item, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 16, width: '100%', maxWidth: 320 }}>
+          <div style={{
+            width: 22, height: 22, flexShrink: 0, borderRadius: 11,
+            background: item.iconBg,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            marginTop: 1,
+          }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: item.iconColor }}>{item.icon}</span>
+          </div>
+          <p style={{ fontSize: 11, color: '#5a4a46', lineHeight: 1.6, margin: 0 }}>
+            <strong style={{ fontWeight: 700, color: B.charcoal }}>{item.bold}</strong>
+            {' — ' + item.text.slice(item.bold.length + 3)}
+          </p>
+        </div>
+      ))}
+
+      {/* Divider */}
+      <div style={{ width: '100%', maxWidth: 320, height: '0.5px', background: 'rgba(182,144,136,0.3)', margin: '12px 0 22px' }} />
+
+      {/* Accept CTA */}
+      <button
+        onClick={onAccept}
+        style={{
+          width: '100%', maxWidth: 320, padding: 14, borderRadius: 12,
+          background: B.nesta, border: 'none',
+          color: B.white, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+          marginBottom: 10,
+        }}
+      >
+        Start chatting with Nesta
+      </button>
+
+      {/* Decline CTA */}
+      <button
+        onClick={onDecline}
+        style={{
+          width: '100%', maxWidth: 320, padding: 14, borderRadius: 12,
+          background: 'transparent',
+          border: '0.5px solid rgba(182,144,136,0.4)',
+          color: B.muted, fontSize: 13, fontWeight: 500, cursor: 'pointer',
+        }}
+      >
+        No thanks — I'll just browse
+      </button>
+
+      <p style={{ fontSize: 10, color: B.mutedLight, marginTop: 14, textAlign: 'center' }}>
+        You can change this anytime in settings
+      </p>
+    </div>
+  );
+}
+
+// ── NestaScreen (chat) ────────────────────────────────────────────────────────
+function NestaScreen({ messages, setMessages, inputValue, setInputValue }) {
+  const bottomRef = useRef(null);
+
+  // Auto-scroll to latest message
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const handleSend = () => {
+    const text = inputValue.trim();
+    if (!text) return;
+
+    // Add user message immediately
+    setMessages(prev => [...prev, { id: Date.now(), from: 'user', text }]);
+    setInputValue('');
+
+    // ── Connect your AI API here ──────────────────────────────────────────
+    // When you're ready, replace this block with a real fetch:
+    //
+    // async function callNesta(userText) {
+    //   const res = await fetch('/api/nesta', {
+    //     method: 'POST',
+    //     headers: { 'Content-Type': 'application/json' },
+    //     body: JSON.stringify({ message: userText }),
+    //   });
+    //   const data = await res.json();
+    //   setMessages(prev => [...prev, { id: Date.now(), from: 'nesta', text: data.reply }]);
+    // }
+    // callNesta(text);
+    // ─────────────────────────────────────────────────────────────────────
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const hasInput = inputValue.trim().length > 0;
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: B.cream, overflow: 'hidden' }}>
+
+      {/* ── Messages ── */}
+      <div style={{
+        flex: 1,
+        overflowY: 'auto',
+        padding: '16px 16px 8px',
+        display: 'flex', flexDirection: 'column', gap: 14,
+        scrollbarWidth: 'none',
+      }}>
+        {messages.map(msg => (
+          <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.from === 'user' ? 'flex-end' : 'flex-start' }}>
+
+            {msg.from === 'nesta' && (
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, maxWidth: '82%' }}>
+                {/* Small logo avatar */}
+                <div style={{ flexShrink: 0, marginBottom: 2 }}>
+                  <NestaLogo size={26} />
+                </div>
+                <div style={{
+                  background: B.white,
+                  border: '0.5px solid rgba(182,144,136,0.25)',
+                  borderRadius: '13px 13px 13px 3px',
+                  padding: '10px 13px',
+                }}>
+                  <p style={{ fontSize: 12, color: B.charcoal, lineHeight: 1.6, margin: 0 }}>{msg.text}</p>
+                </div>
+              </div>
+            )}
+
+            {msg.from === 'user' && (
+              <div style={{
+                background: B.nesta,
+                borderRadius: '13px 13px 3px 13px',
+                padding: '10px 13px',
+                maxWidth: '82%',
+              }}>
+                <p style={{ fontSize: 12, color: B.white, lineHeight: 1.6, margin: 0 }}>{msg.text}</p>
+              </div>
+            )}
+          </div>
+        ))}
+        {/* Anchor for auto-scroll */}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* ── Input bar ── */}
+      <div style={{
+        padding: '10px 14px 14px',
+        borderTop: '0.5px solid rgba(182,144,136,0.2)',
+        background: B.white,
+        display: 'flex', gap: 10, alignItems: 'flex-end',
+        // Push above nav bar
+        paddingBottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
+        marginBottom: 64,   // height of nav bar
+      }}>
+        <textarea
+          value={inputValue}
+          onChange={e => setInputValue(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Ask Nesta something..."
+          rows={1}
+          style={{
+            flex: 1,
+            background: B.cream,
+            border: '0.5px solid rgba(182,144,136,0.3)',
+            borderRadius: 18,
+            padding: '9px 14px',
+            fontSize: 12,
+            color: B.charcoal,
+            resize: 'none',
+            outline: 'none',
+            fontFamily: 'inherit',
+            lineHeight: 1.5,
+            scrollbarWidth: 'none',
+            // Expand with content up to ~4 rows
+            maxHeight: 96,
+            overflowY: 'auto',
+          }}
+        />
+        <button
+          onClick={handleSend}
+          style={{
+            width: 38, height: 38, borderRadius: 19, flexShrink: 0,
+            background: hasInput ? B.nesta : B.mutedLight,
+            border: 'none',
+            cursor: hasInput ? 'pointer' : 'default',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            transition: 'background 0.18s',
+          }}
+        >
+          {/* Send icon (no extra import) */}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── AgendaScreen ──────────────────────────────────────────────────────────────
-function AgendaScreen({ grouped, filter, setFilter, bookmarks, toggleBookmark, onSelect }) {
+function AgendaScreen({ grouped, filter, setFilter, onSelect }) {
   return (
     <div style={{ padding: '14px 16px 0' }}>
       <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4, marginBottom: 14, scrollbarWidth: 'none' }}>
@@ -416,10 +668,10 @@ function AgendaScreen({ grouped, filter, setFilter, bookmarks, toggleBookmark, o
               )}
             </div>
             {isConflict ? (
-              <ConflictBlock sessions={sessions} bookmarks={bookmarks} toggleBookmark={toggleBookmark} onSelect={onSelect} />
+              <ConflictBlock sessions={sessions} onSelect={onSelect} />
             ) : (
               sessions.map(s => (
-                <SessionCard key={s.id} session={s} bookmarked={bookmarks.has(s.id)} onBookmark={(e) => toggleBookmark(e, s.id)} onSelect={() => onSelect(s)} />
+                <SessionCard key={s.id} session={s} onSelect={() => onSelect(s)} />
               ))
             )}
           </div>
@@ -430,7 +682,7 @@ function AgendaScreen({ grouped, filter, setFilter, bookmarks, toggleBookmark, o
 }
 
 // ── ConflictBlock ─────────────────────────────────────────────────────────────
-function ConflictBlock({ sessions, bookmarks, toggleBookmark, onSelect }) {
+function ConflictBlock({ sessions, onSelect }) {
   return (
     <div style={{ background: B.conflictBg, borderRadius: 14, border: '0.5px solid rgba(200,90,70,0.3)', borderLeft: `3px solid ${B.conflict}`, overflow: 'hidden' }}>
       <div style={{ padding: '6px 12px', background: 'rgba(208,112,96,0.07)', borderBottom: '0.5px solid rgba(200,90,70,0.2)', fontSize: 10, color: B.conflictTxt, fontWeight: 600 }}>
@@ -443,10 +695,7 @@ function ConflictBlock({ sessions, bookmarks, toggleBookmark, onSelect }) {
             <div style={{ fontSize: 11, fontWeight: 600, color: B.charcoal, lineHeight: 1.35, margin: '5px 0 4px' }}>{s.title}</div>
             <div style={{ fontSize: 9, color: B.muted, marginBottom: 2 }}>{s.where}</div>
             <div style={{ fontSize: 9, color: B.muted, marginBottom: 6 }}>{s.speaker}</div>
-            <button onClick={(e) => toggleBookmark(e, s.id)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: 3 }}>
-              <Bookmark size={13} color={bookmarks.has(s.id) ? B.nesta : B.mutedLight} fill={bookmarks.has(s.id) ? B.nesta : 'none'} />
-              <span style={{ fontSize: 9, color: bookmarks.has(s.id) ? B.nesta : '#b0a09e' }}>{bookmarks.has(s.id) ? 'Saved' : 'Save'}</span>
-            </button>
+    
           </div>
         ))}
       </div>
@@ -455,7 +704,7 @@ function ConflictBlock({ sessions, bookmarks, toggleBookmark, onSelect }) {
 }
 
 // ── SessionCard ───────────────────────────────────────────────────────────────
-function SessionCard({ session, bookmarked, onBookmark, onSelect }) {
+function SessionCard({ session, onSelect }) {
   const isLive = session.status === 'live';
   const isPast = session.status === 'past';
   return (
@@ -528,47 +777,27 @@ function RoleBadge({ role }) {
 function SpeakersScreen({ speakers, onSelect }) {
   return (
     <div style={{ padding: '16px 16px 0' }}>
-
-      {/* Section label */}
       <div style={{ fontSize: 10, fontWeight: 700, color: B.muted, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 14 }}>
         {speakers.length} Speakers · Her Career Conference
       </div>
-
       {speakers.map(sp => (
-        <div
-          key={sp.id}
-          onClick={() => onSelect(sp)}
-          style={{
-            padding: '13px 14px',
-            background: B.white,
-            borderRadius: 14,
-            border: '0.5px solid rgba(182,144,136,0.2)',
-            marginBottom: 10,
-            cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 13,
-          }}
-        >
+        <div key={sp.id} onClick={() => onSelect(sp)} style={{
+          padding: '13px 14px', background: B.white, borderRadius: 14,
+          border: '0.5px solid rgba(182,144,136,0.2)', marginBottom: 10,
+          cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 13,
+        }}>
           <SpeakerAvatar speaker={sp} size={48} />
-
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Name + role badge */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 3, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: B.charcoal }}>{sp.name}</span>
               <RoleBadge role={sp.role} />
             </div>
-
-            {/* Title */}
-            <div style={{ fontSize: 10, color: B.muted, lineHeight: 1.4, marginBottom: 6 }}>
-              {sp.title}
-            </div>
-
-            {/* Session link */}
+            <div style={{ fontSize: 10, color: B.muted, lineHeight: 1.4, marginBottom: 6 }}>{sp.title}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <Calendar size={10} color={B.nesta} />
               <span style={{ fontSize: 9, color: B.nesta, fontWeight: 500 }}>{sp.session}</span>
             </div>
           </div>
-
           <ChevronRight size={16} color={B.mutedLight} style={{ flexShrink: 0 }} />
         </div>
       ))}
@@ -589,37 +818,22 @@ function SpeakerDetailSheet({ speaker, onClose }) {
         maxHeight: '90vh', overflowY: 'auto',
         animation: 'nestaSlideUp 0.28s ease',
       }}>
-        {/* Handle */}
         <div style={{ width: 40, height: 4, background: B.mutedLight, borderRadius: 2, margin: '0 auto 24px' }} />
-
-        {/* Close button */}
         <button onClick={onClose} style={{ position: 'absolute', top: 24, right: 24, border: 'none', background: 'transparent', cursor: 'pointer' }}>
           <X size={18} color={B.muted} />
         </button>
-
-        {/* Avatar + name block */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}>
           <SpeakerAvatar speaker={speaker} size={72} />
           <div style={{ flex: 1 }}>
             <RoleBadge role={speaker.role} />
-            <h2 style={{ fontSize: 20, fontWeight: 700, color: B.charcoal, margin: '6px 0 4px', lineHeight: 1.25 }}>
-              {speaker.name}
-            </h2>
+            <h2 style={{ fontSize: 20, fontWeight: 700, color: B.charcoal, margin: '6px 0 4px', lineHeight: 1.25 }}>{speaker.name}</h2>
             <p style={{ fontSize: 11, color: B.muted, margin: 0, lineHeight: 1.45 }}>{speaker.title}</p>
           </div>
         </div>
-
-        {/* "Why this matters for you" callout */}
         <div style={{ background: B.nestaLight, borderRadius: 12, padding: '11px 14px', borderLeft: `3px solid ${B.nesta}`, marginBottom: 20 }}>
-          <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.10em', textTransform: 'uppercase', marginBottom: 4 }}>
-            Why this matters for you
-          </div>
-          <p style={{ fontSize: 12, color: B.charcoal, fontStyle: 'italic', margin: 0, lineHeight: 1.5 }}>
-            {speaker.whyItMatters}
-          </p>
+          <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.10em', textTransform: 'uppercase', marginBottom: 4 }}>Why this matters for you</div>
+          <p style={{ fontSize: 12, color: B.charcoal, fontStyle: 'italic', margin: 0, lineHeight: 1.5 }}>{speaker.whyItMatters}</p>
         </div>
-
-        {/* Session */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 0', borderTop: '0.5px solid rgba(182,144,136,0.15)', borderBottom: '0.5px solid rgba(182,144,136,0.15)', marginBottom: 20 }}>
           <Calendar size={15} color={B.nesta} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
@@ -627,34 +841,22 @@ function SpeakerDetailSheet({ speaker, onClose }) {
             <div style={{ fontSize: 12, color: B.charcoal, fontWeight: 500, lineHeight: 1.4 }}>{speaker.session}</div>
           </div>
         </div>
-
-        {/* Expertise tags */}
         {speaker.topics && speaker.topics[0] !== 'To be confirmed' && (
           <div style={{ marginBottom: 20 }}>
-            <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.10em', textTransform: 'uppercase', marginBottom: 8 }}>
-              Expertise
-            </div>
+            <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.10em', textTransform: 'uppercase', marginBottom: 8 }}>Expertise</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {speaker.topics.map(t => (
-                <span key={t} style={{ fontSize: 10, padding: '3px 10px', borderRadius: 20, background: B.nestaLight, color: B.nestaDark, fontWeight: 500 }}>
-                  {t}
-                </span>
+                <span key={t} style={{ fontSize: 10, padding: '3px 10px', borderRadius: 20, background: B.nestaLight, color: B.nestaDark, fontWeight: 500 }}>{t}</span>
               ))}
             </div>
           </div>
         )}
-
-        {/* Bio */}
         <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.10em', textTransform: 'uppercase', marginBottom: 8 }}>
-            Bio
-          </div>
+          <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.10em', textTransform: 'uppercase', marginBottom: 8 }}>Bio</div>
           {speaker.bio.split('\n\n').map((para, i) => (
             <p key={i} style={{ fontSize: 13, color: B.muted, lineHeight: 1.65, margin: '0 0 10px' }}>{para}</p>
           ))}
         </div>
-
-        {/* LinkedIn CTA */}
         {speaker.linkedin ? (
           <a href={speaker.linkedin} target="_blank" rel="noreferrer" style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -681,8 +883,7 @@ function SpeakerDetailSheet({ speaker, onClose }) {
 }
 
 // ── DetailSheet (session) ─────────────────────────────────────────────────────
-function DetailSheet({ session, bookmarks, toggleBookmark, onClose }) {
-  const bookmarked = bookmarks.has(session.id);
+function DetailSheet({ session, onClose }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(45,36,32,0.3)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
@@ -716,17 +917,6 @@ function DetailSheet({ session, bookmarks, toggleBookmark, onClose }) {
           <div style={{ fontSize: 9, fontWeight: 700, color: B.nesta, letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 6 }}>Relevant For</div>
           <p style={{ fontSize: 12, color: B.charcoal, fontWeight: 500, fontStyle: 'italic', margin: 0 }}>{session.relevantFor}</p>
         </div>
-        <button onClick={(e) => toggleBookmark(e, session.id)} style={{
-          width: '100%', padding: 13, borderRadius: 12,
-          background: bookmarked ? B.nesta : 'transparent',
-          border: `0.5px solid ${bookmarked ? B.nesta : 'rgba(182,144,136,0.4)'}`,
-          color: bookmarked ? B.white : B.muted,
-          fontSize: 13, fontWeight: 600, cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-        }}>
-          <Bookmark size={16} fill={bookmarked ? B.white : 'none'} color={bookmarked ? B.white : B.muted} />
-          {bookmarked ? 'Saved to My Agenda' : 'Save to My Agenda'}
-        </button>
       </div>
     </div>
   );
